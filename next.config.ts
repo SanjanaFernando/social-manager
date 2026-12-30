@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  experimental: {
+    // proxy.ts buffers request bodies; allow large video uploads through to /api/publish
+    proxyClientMaxBodySize: "500mb",
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
