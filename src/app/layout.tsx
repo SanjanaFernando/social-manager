@@ -1,39 +1,35 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import Link from "next/link";
+import { AppShell } from "@/components/shell/app-shell";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Social Media Manager",
+  title: { default: "Social Media Manager", template: "%s · Social Media Manager" },
   description: "Write one post, publish to LinkedIn, Facebook, Instagram, TikTok, Pinterest and YouTube.",
 };
 
-const NAV = [
-  { href: "/", label: "Compose" },
-  { href: "/accounts", label: "Accounts" },
-  { href: "/history", label: "History" },
-] as const;
+export const viewport: Viewport = { themeColor: "#ffffff" };
+
+// Restores the collapsed sidebar before first paint, so it never jumps open then shut.
+const SIDEBAR_SCRIPT = `try{if(localStorage.getItem("smm.sidebar")==="collapsed")document.documentElement.dataset.sidebar="collapsed"}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col font-sans">
-        <header className="border-b border-border bg-surface">
-          <div className="mx-auto flex max-w-6xl items-center gap-6 px-4 py-3">
-            <span className="font-semibold">Social Media Manager</span>
-            <nav className="flex gap-1 text-sm">
-              {NAV.map((n) => (
-                <Link key={n.href} href={n.href} className="rounded-md px-3 py-1.5 text-muted hover:bg-background hover:text-foreground">
-                  {n.label}
-                </Link>
-              ))}
-            </nav>
-          </div>
-        </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
+    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SIDEBAR_SCRIPT }} />
+      </head>
+      <body className="font-sans">
+        <a
+          href="#main"
+          className="sr-only rounded-md bg-primary px-3 py-2 text-sm font-medium text-text focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60]"
+        >
+          Skip to content
+        </a>
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );

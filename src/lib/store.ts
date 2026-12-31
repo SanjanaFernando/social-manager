@@ -5,6 +5,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { MediaKind, PlatformId } from "./platforms";
 import type { DirectPlatform, Route } from "./config";
+import { matchesStateFilter, postState, type StateFilter } from "./post-state";
 
 export const DATA_DIR = path.resolve(/*turbopackIgnore: true*/ process.env.DATA_DIR || path.join(process.cwd(), ".data"));
 const DB_FILE = path.join(DATA_DIR, "db.json");
@@ -134,8 +135,32 @@ export function createPost(input: Omit<PostRecord, "id" | "createdAt">) {
 
 export const getPost = (id: string) => withDb((db) => clone(db.posts.find((p) => p.id === id) ?? null), false);
 
-export const listPosts = (offset: number, limit: number) =>
-  withDb((db) => ({ total: db.posts.length, posts: clone(db.posts.slice(offset, offset + limit)) }), false);
+export type PostFilter = {
+  q?: string;
+  state?: StateFilter;
+  platform?: PlatformId;
+  order?: "newest" | "oldest";
+};
+
+function matchesFilter(p: PostRecord, f: PostFilter) {
+  if (f.platform && !p.targets.some((t) => t.platform === f.platform)) return false;
+  if (f.state && !matchesStateFilter(postState(p.targets), f.state)) return false;
+  if (f.q) {
+    const needle = f.q.toLowerCase();
+    const hay = [p.caption, ...Object.values(p.captions), ...p.targets.map((t) => t.accountName ?? "")].join("\n").toLowerCase();
+    if (!hay.includes(needle)) return false;
+  }
+  return true;
+}
+
+export const listPosts = (offset: number, limit: number, filter: PostFilter = {}) =>
+  withDb((db) => {
+    let list = db.posts.filter((p) => matchesFilter(p, filter));
+    if (filter.order === "oldest") list = list.slice().reverse();
+    return { total: list.length, posts: clone(list.slice(offset, offset + limit)) };
+  }, false);
+
+export const allPosts = () => withDb((db) => clone(db.posts), false);
 
 /** Mutate a post under the lock. Return value of fn is passed through. */
 export function updatePost<T>(id: string, fn: (post: PostRecord) => T) {

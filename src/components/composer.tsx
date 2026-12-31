@@ -6,6 +6,24 @@ import { PLATFORMS, detectMediaKind, platformInfo, unsupportedReason, type Platf
 import { accountLabel, connectedAccount, useProfiles } from "./use-profiles";
 import { useConnections } from "./use-connections";
 import { TargetList, type PostView } from "./post-status";
+import { revalidatePrefix } from "./use-api";
+import { Alert, Badge, Card, CardHeader, PlatformDot, PlatformTag } from "./ui";
+import {
+  CalendarClock,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  CircleAlert,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
+  Plus,
+  RotateCcw,
+  Send,
+  UploadCloud,
+  Video,
+  X,
+} from "lucide-react";
 
 type Named = { id: string; name: string };
 
@@ -181,6 +199,7 @@ export function Composer() {
       if (!res.ok) throw new Error(data.error || `Publish failed (${res.status})`);
       setSkipped(data.skipped ?? []);
       poll(data.postId);
+      revalidatePrefix("/api/stats");
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -209,319 +228,492 @@ export function Composer() {
   const setOpt = (k: keyof typeof opts) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setOpts((o) => ({ ...o, [k]: e.target.value }));
 
-  return (
-    <form onSubmit={submit} className="grid gap-6 lg:grid-cols-[1fr_360px]">
-      <div className="space-y-6">
-        {/* Content */}
-        <section className="card space-y-4">
-          <div>
-            <label className="label" htmlFor="caption">Post text</label>
-            <textarea
-              id="caption"
-              className="input min-h-40 resize-y"
-              placeholder="Write once. Adjust per platform below if needed."
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-            />
-            <p className="mt-1 text-xs text-muted">{caption.length} characters</p>
-          </div>
+  const [dragging, setDragging] = useState(false);
+  const addFiles = (list: FileList | null) => {
+    const added = Array.from(list ?? []).filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
+    if (added.length) setFiles((f) => [...f, ...added]);
+  };
 
-          <div>
-            <span className="label">Media</span>
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-border px-4 py-6 text-sm text-muted hover:border-accent">
-              <span>Click to add images (up to 10) or one video</span>
-              <input
-                type="file"
-                multiple
-                accept="image/*,video/*"
-                className="hidden"
-                onChange={(e) => {
-                  const added = Array.from(e.target.files ?? []);
-                  setFiles((f) => [...f, ...added]);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-            {previews.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-3">
-                {previews.map((p, i) => (
-                  <div key={p.src} className="relative h-24 w-24 overflow-hidden rounded-lg border border-border bg-background">
-                    {p.file.type.startsWith("video/") ? (
-                      <video src={p.src} className="h-full w-full object-cover" muted />
-                    ) : (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={p.src} alt="" className="h-full w-full object-cover" />
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setFiles((f) => f.filter((_, j) => j !== i))}
-                      className="absolute right-1 top-1 rounded bg-black/60 px-1.5 text-xs text-white"
-                      aria-label="Remove"
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))}
+  return (
+    <form onSubmit={submit} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="min-w-0 space-y-6">
+        {/* Content */}
+        <Card>
+          <CardHeader title="Content" description="The main text and media. You can adjust the caption per platform below." />
+          <div className="space-y-5 p-5">
+            <div>
+              <div className="mb-1.5 flex items-baseline justify-between gap-3">
+                <label className="label mb-0" htmlFor="caption">
+                  Post text
+                </label>
+                <span className="text-xs text-text-3 tabular-nums">{caption.length.toLocaleString()} characters</span>
               </div>
-            )}
-            <details className="mt-3 text-sm">
-              <summary className="cursor-pointer text-muted">Or use public media URLs (better for large videos)</summary>
               <textarea
-                className="input mt-2 min-h-16"
-                placeholder="https://cdn.example.com/video.mp4 (one per line)"
-                value={urlText}
-                onChange={(e) => setUrlText(e.target.value)}
+                id="caption"
+                className="textarea min-h-40 resize-y"
+                placeholder="Write your post…"
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
               />
-            </details>
-            <p className="mt-2 text-xs text-muted">
-              Post type: <strong className="text-foreground">{kind}</strong>
-              {kind === "text" && ". Only LinkedIn and Facebook accept text-only posts."}
-              {kind === "photo" && ". YouTube needs a video."}
-            </p>
+            </div>
+
+            <div>
+              <span className="label">Media</span>
+              <label
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragging(false);
+                  addFiles(e.dataTransfer.files);
+                }}
+                className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed px-4 py-6 text-center transition-colors duration-150 focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/20 ${
+                  dragging ? "border-primary bg-primary-tint" : "border-border-strong bg-subtle hover:border-primary hover:bg-primary-tint"
+                }`}
+              >
+                <UploadCloud className="mb-1 h-5 w-5 text-text-3" aria-hidden />
+                <span className="text-[13px]">
+                  <span className="font-medium text-primary-ink">Click to upload</span> or drag and drop
+                </span>
+                <span className="text-xs text-text-3">Up to 10 images, or one video</span>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*,video/*"
+                  className="sr-only"
+                  onChange={(e) => {
+                    addFiles(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+
+              {previews.length > 0 && (
+                <ul className="mt-3 flex flex-wrap gap-2">
+                  {previews.map((p, i) => (
+                    <li key={p.src} className="group relative h-20 w-20 overflow-hidden rounded-lg border border-border bg-subtle" title={p.file.name}>
+                      {p.file.type.startsWith("video/") ? (
+                        <video src={p.src} className="h-full w-full object-cover" muted />
+                      ) : (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={p.src} alt={p.file.name} className="h-full w-full object-cover" />
+                      )}
+                      {p.file.type.startsWith("video/") && (
+                        <span className="absolute bottom-1 left-1 rounded bg-text/70 px-1 text-[10px] font-medium text-white">Video</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setFiles((f) => f.filter((_, j) => j !== i))}
+                        className="absolute top-1 right-1 grid h-6 w-6 place-items-center rounded-md bg-surface/90 text-text-2 shadow-sm transition-colors duration-150 hover:bg-surface hover:text-danger"
+                        aria-label={`Remove ${p.file.name}`}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <details className="group mt-3">
+                <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-[13px] text-text-2 hover:text-text [&::-webkit-details-marker]:hidden">
+                  <ChevronRight className="h-4 w-4 transition-transform duration-150 group-open:rotate-90" aria-hidden />
+                  Use public media URLs instead (better for large videos)
+                </summary>
+                <label htmlFor="media-urls" className="sr-only">
+                  Media URLs
+                </label>
+                <textarea
+                  id="media-urls"
+                  className="textarea mt-2 min-h-16 font-mono text-xs"
+                  placeholder="https://cdn.example.com/video.mp4 (one per line)"
+                  value={urlText}
+                  onChange={(e) => setUrlText(e.target.value)}
+                />
+              </details>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4 text-[13px] text-text-2">
+              <span>Post type</span>
+              <Badge tone="primary" icon={kind === "video" ? <Video aria-hidden /> : kind === "photo" ? <ImageIcon aria-hidden /> : <FileText aria-hidden />}>
+                {kind === "photo" ? "Image" : kind === "video" ? "Video" : "Text only"}
+              </Badge>
+              <span className="text-xs text-text-3">
+                {kind === "text" && "Only LinkedIn and Facebook accept text-only posts."}
+                {kind === "photo" && "YouTube needs a video."}
+              </span>
+            </div>
           </div>
-        </section>
+        </Card>
 
         {/* Platforms */}
-        <section className="card space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="label mb-0">Platforms</span>
-            <Link href="/accounts" className="text-xs text-accent">Manage accounts</Link>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {PLATFORMS.map((p) => {
-              const on = platforms.has(p.id);
-              const reason = unsupportedReason(p.id, kind);
-              const route = routeOf(p.id);
-              const direct = route === "direct" ? accountFor(p.id) : undefined;
-              const upAcc = route === "upload-post" ? connectedAccount(current, p.id) : undefined;
-              const label = direct ? direct.name : upAcc ? accountLabel(upAcc) : null;
-              return (
-                <button
-                  type="button"
-                  key={p.id}
-                  onClick={() => togglePlatform(p.id)}
-                  className={`flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left text-sm transition ${
-                    on ? "border-accent ring-1 ring-accent" : "border-border hover:border-muted"
-                  }`}
-                >
-                  <span className="flex w-full items-center gap-2 font-medium">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: p.color }} />
-                    {p.label}
-                    <span className="ml-auto rounded bg-background px-1.5 py-0.5 text-[10px] font-normal uppercase tracking-wide text-muted">
-                      {route === "direct" ? "Direct" : "Upload-Post"}
+        <Card>
+          <CardHeader
+            title="Platforms"
+            description="Choose where this post goes."
+            actions={
+              <Link href="/accounts" className="btn-ghost btn-sm">
+                Manage accounts
+              </Link>
+            }
+          />
+          <div className="p-5">
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {PLATFORMS.map((p) => {
+                const on = platforms.has(p.id);
+                const reason = unsupportedReason(p.id, kind);
+                const route = routeOf(p.id);
+                const direct = route === "direct" ? accountFor(p.id) : undefined;
+                const upAcc = route === "upload-post" ? connectedAccount(current, p.id) : undefined;
+                const label = direct ? direct.name : upAcc ? accountLabel(upAcc) : null;
+                return (
+                  <button
+                    type="button"
+                    key={p.id}
+                    role="checkbox"
+                    aria-checked={on}
+                    onClick={() => togglePlatform(p.id)}
+                    className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors duration-150 ${
+                      on ? "border-primary bg-primary-tint" : "border-border bg-surface hover:border-border-strong hover:bg-subtle"
+                    }`}
+                  >
+                    <span
+                      aria-hidden
+                      className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded border transition-colors duration-150 ${
+                        on ? "border-primary bg-primary text-text" : "border-border-strong bg-surface"
+                      }`}
+                    >
+                      {on && <Check className="h-3 w-3" strokeWidth={3} />}
                     </span>
-                  </span>
-                  <span className={`truncate text-xs ${label ? "text-muted" : "text-amber-600"}`}>{label ?? "not connected"}</span>
-                  {on && reason && <span className="text-xs text-red-600">Skipped: {reason}</span>}
-                </button>
-              );
-            })}
-          </div>
-
-          {needsProfile && (
-            <div className="border-t border-border pt-4">
-              <label className="label" htmlFor="profile">Upload-Post profile</label>
-              <select id="profile" className="input" value={selected} onChange={(e) => setSelected(e.target.value)} disabled={loading}>
-                {profiles.length === 0 && <option value="">{loading ? "Loading…" : "No profiles yet"}</option>}
-                {profiles.map((p) => (
-                  <option key={p.username} value={p.username}>
-                    {p.display_name || p.username}
-                  </option>
-                ))}
-              </select>
-              <p className="mt-1 text-xs text-muted">
-                Used for {willPost.filter((p) => routeOf(p.id) === "upload-post").map((p) => p.label).join(", ")}.
-              </p>
-              {profileError && <p className="mt-2 text-xs text-red-600">{profileError}</p>}
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2 text-[13px] font-medium">
+                        <PlatformDot id={p.id} />
+                        {p.label}
+                        <span className="ml-auto text-[11px] font-normal text-text-3">{route === "direct" ? "Direct" : "Upload-Post"}</span>
+                      </span>
+                      <span className={`mt-0.5 block truncate text-xs ${label ? "text-text-3" : "text-warning"}`}>{label ?? "Not connected"}</span>
+                      {on && reason && <span className="mt-0.5 block text-xs text-danger">Skipped: {reason}</span>}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          )}
-        </section>
+
+            {needsProfile && (
+              <div className="mt-5 grid gap-3 border-t border-border pt-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-start">
+                <div>
+                  <label className="label" htmlFor="profile">
+                    Upload-Post profile
+                  </label>
+                  <select id="profile" className="select" value={selected} onChange={(e) => setSelected(e.target.value)} disabled={loading}>
+                    {profiles.length === 0 && <option value="">{loading ? "Loading…" : "No profiles yet"}</option>}
+                    {profiles.map((p) => (
+                      <option key={p.username} value={p.username}>
+                        {p.display_name || p.username}
+                      </option>
+                    ))}
+                  </select>
+                  {profileError && <p className="field-error">{profileError}</p>}
+                </div>
+                <p className="text-xs text-text-3 sm:pt-7">
+                  Used for {willPost.filter((p) => routeOf(p.id) === "upload-post").map((p) => p.label).join(", ")}.
+                </p>
+              </div>
+            )}
+          </div>
+        </Card>
 
         {/* Per-platform */}
         {selectedList.length > 0 && (
-          <section className="card">
-            <div className="mb-4 flex flex-wrap gap-1 border-b border-border">
+          <Card>
+            <CardHeader title="Platform settings" description="Options and caption overrides for each selected platform." />
+            <div role="tablist" aria-label="Platform settings" className="flex gap-1 overflow-x-auto border-b border-border px-3">
               {selectedList.map((p) => (
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={tab === p.id}
                   key={p.id}
                   onClick={() => setActiveTab(p.id)}
-                  className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === p.id ? "border-accent font-medium" : "border-transparent text-muted"}`}
+                  className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-[13px] transition-colors duration-150 ${
+                    tab === p.id ? "border-primary font-medium text-text" : "border-transparent text-text-2 hover:text-text"
+                  }`}
                 >
+                  <PlatformDot id={p.id} />
                   {p.label}
                 </button>
               ))}
             </div>
             {tab && (
-              <PlatformPanel
-                id={tab}
-                caption={caption}
-                override={overrides[tab] ?? ""}
-                setOverride={(v) => setOverrides((o) => ({ ...o, [tab]: v }))}
-              >
-                {routeOf(tab) === "direct" && (
-                  <div>
-                    <label className="label">Post as</label>
-                    {directConns(tab).length === 0 ? (
-                      <p className="text-sm text-amber-600">
-                        No {platformInfo(tab).label} account connected. <Link href="/accounts" className="text-accent">Connect one</Link>.
-                      </p>
-                    ) : (
-                      <select
-                        className="input"
-                        value={accountFor(tab)?.id ?? ""}
-                        onChange={(e) => setAccounts((a) => ({ ...a, [tab]: e.target.value }))}
-                      >
-                        {directConns(tab).map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                            {c.needsReconnect ? " (reconnect needed)" : ""}
+              <div key={tab} role="tabpanel" aria-label={`${platformInfo(tab).label} settings`} className="fade-in p-5">
+                <PlatformPanel
+                  id={tab}
+                  caption={caption}
+                  override={overrides[tab] ?? ""}
+                  setOverride={(v) => setOverrides((o) => ({ ...o, [tab]: v }))}
+                >
+                  {routeOf(tab) === "direct" && (
+                    <div>
+                      <label className="label" htmlFor="post-as">
+                        Post as
+                      </label>
+                      {directConns(tab).length === 0 ? (
+                        <p className="text-[13px] text-warning">
+                          No {platformInfo(tab).label} account connected.{" "}
+                          <Link href="/accounts" className="link">
+                            Connect one
+                          </Link>
+                        </p>
+                      ) : (
+                        <select
+                          id="post-as"
+                          className="select"
+                          value={accountFor(tab)?.id ?? ""}
+                          onChange={(e) => setAccounts((a) => ({ ...a, [tab]: e.target.value }))}
+                        >
+                          {directConns(tab).map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                              {c.needsReconnect ? " (reconnect needed)" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  )}
+                  {tab === "youtube" && (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="sm:col-span-2">
+                        <label className="label" htmlFor="yt-title">
+                          Video title <span className="text-danger">*</span>
+                        </label>
+                        <input id="yt-title" className="input" maxLength={100} value={opts.youtube_title} onChange={setOpt("youtube_title")} aria-required />
+                      </div>
+                      <div>
+                        <label className="label" htmlFor="yt-privacy">
+                          Visibility
+                        </label>
+                        <select id="yt-privacy" className="select" value={opts.youtube_privacy} onChange={setOpt("youtube_privacy")}>
+                          <option value="public">Public</option>
+                          <option value="unlisted">Unlisted</option>
+                          <option value="private">Private</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
+                  {tab === "tiktok" && (
+                    <div className="sm:max-w-xs">
+                      <label className="label" htmlFor="tt-privacy">
+                        Who can view
+                      </label>
+                      <select id="tt-privacy" className="select" value={opts.tiktok_privacy} onChange={setOpt("tiktok_privacy")}>
+                        <option value="PUBLIC_TO_EVERYONE">Everyone</option>
+                        <option value="FOLLOWER_OF_CREATOR">Followers</option>
+                        <option value="MUTUAL_FOLLOW_FRIENDS">Friends</option>
+                        <option value="SELF_ONLY">Only me</option>
+                      </select>
+                    </div>
+                  )}
+                  {tab === "pinterest" && (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="label" htmlFor="pin-board">
+                          Board <span className="text-danger">*</span>
+                        </label>
+                        <select id="pin-board" className="select" value={opts.pinterest_board_id} onChange={setOpt("pinterest_board_id")} aria-required>
+                          {!selected && <option value="">Choose an Upload-Post profile first</option>}
+                          {selected && boards === null && <option value="">Loading boards…</option>}
+                          {boards?.length === 0 && <option value="">No boards found</option>}
+                          {boards?.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="label" htmlFor="pin-title">
+                          Pin title
+                        </label>
+                        <input
+                          id="pin-title"
+                          className="input"
+                          maxLength={100}
+                          value={opts.pinterest_title}
+                          onChange={setOpt("pinterest_title")}
+                          placeholder="Defaults to start of caption"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="label" htmlFor="pin-link">
+                          Destination link
+                        </label>
+                        <input id="pin-link" className="input" type="url" value={opts.pinterest_link} onChange={setOpt("pinterest_link")} placeholder="https://" />
+                      </div>
+                    </div>
+                  )}
+                  {tab === "facebook" && routeOf("facebook") === "upload-post" && (
+                    <div className="sm:max-w-xs">
+                      <label className="label" htmlFor="fb-page">
+                        Page
+                      </label>
+                      <select id="fb-page" className="select" value={opts.facebook_page_id} onChange={setOpt("facebook_page_id")}>
+                        <option value="">Default page</option>
+                        {pages?.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
                           </option>
                         ))}
                       </select>
-                    )}
-                  </div>
-                )}
-                {tab === "youtube" && (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="sm:col-span-2">
-                      <label className="label">Video title (required)</label>
-                      <input className="input" maxLength={100} value={opts.youtube_title} onChange={setOpt("youtube_title")} />
                     </div>
-                    <div>
-                      <label className="label">Visibility</label>
-                      <select className="input" value={opts.youtube_privacy} onChange={setOpt("youtube_privacy")}>
-                        <option value="public">Public</option>
-                        <option value="unlisted">Unlisted</option>
-                        <option value="private">Private</option>
+                  )}
+                  {tab === "linkedin" && (
+                    <div className="sm:max-w-xs">
+                      <label className="label" htmlFor="li-visibility">
+                        Visibility
+                      </label>
+                      <select id="li-visibility" className="select" value={opts.linkedin_visibility} onChange={setOpt("linkedin_visibility")}>
+                        <option value="PUBLIC">Public</option>
+                        <option value="CONNECTIONS">Connections only</option>
                       </select>
                     </div>
-                  </div>
-                )}
-                {tab === "tiktok" && (
-                  <div>
-                    <label className="label">Who can view</label>
-                    <select className="input" value={opts.tiktok_privacy} onChange={setOpt("tiktok_privacy")}>
-                      <option value="PUBLIC_TO_EVERYONE">Everyone</option>
-                      <option value="FOLLOWER_OF_CREATOR">Followers</option>
-                      <option value="MUTUAL_FOLLOW_FRIENDS">Friends</option>
-                      <option value="SELF_ONLY">Only me</option>
-                    </select>
-                  </div>
-                )}
-                {tab === "pinterest" && (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="label">Board (required)</label>
-                      <select className="input" value={opts.pinterest_board_id} onChange={setOpt("pinterest_board_id")}>
-                        {!selected && <option value="">Choose an Upload-Post profile first</option>}
-                        {selected && boards === null && <option value="">Loading boards…</option>}
-                        {boards?.length === 0 && <option value="">No boards found</option>}
-                        {boards?.map((b) => (
-                          <option key={b.id} value={b.id}>{b.name}</option>
-                        ))}
+                  )}
+                  {tab === "instagram" && (
+                    <div className="sm:max-w-xs">
+                      <label className="label" htmlFor="ig-format">
+                        Format
+                      </label>
+                      <select id="ig-format" className="select" value={opts.instagram_media_type} onChange={setOpt("instagram_media_type")}>
+                        <option value="">{kind === "video" ? "Reel" : files.length + urls.length > 1 ? "Carousel" : "Feed post"}</option>
+                        <option value="STORIES">Story</option>
                       </select>
                     </div>
-                    <div>
-                      <label className="label">Pin title</label>
-                      <input className="input" maxLength={100} value={opts.pinterest_title} onChange={setOpt("pinterest_title")} placeholder="Defaults to start of caption" />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="label">Destination link</label>
-                      <input className="input" type="url" value={opts.pinterest_link} onChange={setOpt("pinterest_link")} placeholder="https://" />
-                    </div>
-                  </div>
-                )}
-                {tab === "facebook" && routeOf("facebook") === "upload-post" && (
-                  <div>
-                    <label className="label">Page</label>
-                    <select className="input" value={opts.facebook_page_id} onChange={setOpt("facebook_page_id")}>
-                      <option value="">Default page</option>
-                      {pages?.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                {tab === "linkedin" && (
-                  <div>
-                    <label className="label">Visibility</label>
-                    <select className="input" value={opts.linkedin_visibility} onChange={setOpt("linkedin_visibility")}>
-                      <option value="PUBLIC">Public</option>
-                      <option value="CONNECTIONS">Connections only</option>
-                    </select>
-                  </div>
-                )}
-                {tab === "instagram" && (
-                  <div>
-                    <label className="label">Format</label>
-                    <select className="input" value={opts.instagram_media_type} onChange={setOpt("instagram_media_type")}>
-                      <option value="">{kind === "video" ? "Reel" : files.length + urls.length > 1 ? "Carousel" : "Feed post"}</option>
-                      <option value="STORIES">Story</option>
-                    </select>
-                  </div>
-                )}
-              </PlatformPanel>
+                  )}
+                </PlatformPanel>
+              </div>
             )}
-          </section>
+          </Card>
         )}
       </div>
 
       {/* Sidebar */}
-      <aside className="space-y-6 lg:sticky lg:top-6 lg:self-start">
-        <section className="card space-y-4">
-          <div>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={scheduleOn} onChange={(e) => setScheduleOn(e.target.checked)} />
-              Schedule for later
-            </label>
-            {scheduleOn && (
-              <input type="datetime-local" className="input mt-2" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />
-            )}
-          </div>
-          {needsProfile && (
+      <aside className="space-y-6 lg:sticky lg:top-20">
+        <Card>
+          <CardHeader title="Publish" />
+          <div className="space-y-4 p-5">
             <div>
-              <label className="label">First comment (Upload-Post platforms)</label>
-              <input className="input" value={opts.first_comment} onChange={setOpt("first_comment")} />
+              <p className="text-xs font-medium text-text-3">Destinations</p>
+              {willPost.length ? (
+                <ul className="mt-2 flex flex-wrap gap-1.5">
+                  {willPost.map((p) => (
+                    <li key={p.id}>
+                      <PlatformTag id={p.id} />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-[13px] text-text-3">No platforms selected</p>
+              )}
             </div>
-          )}
 
-          <div className="text-sm">
-            <p className="text-muted">Will post to {willPost.length ? willPost.map((p) => p.label).join(", ") : "nothing yet"}</p>
-            {problems.length > 0 && (
-              <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs text-amber-700 dark:text-amber-400">
-                {problems.map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-              </ul>
+            <div className="space-y-2 border-t border-border pt-4">
+              <Switch checked={scheduleOn} onChange={setScheduleOn} label="Schedule for later" />
+              {scheduleOn && (
+                <div className="fade-in">
+                  <label htmlFor="scheduled-at" className="sr-only">
+                    Publish at
+                  </label>
+                  <input id="scheduled-at" type="datetime-local" className="input" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />
+                  <p className="hint">Time zone: {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
+                </div>
+              )}
+            </div>
+
+            {needsProfile && (
+              <div className="border-t border-border pt-4">
+                <label className="label" htmlFor="first-comment">
+                  First comment <span className="font-normal text-text-3">(optional)</span>
+                </label>
+                <input id="first-comment" className="input" value={opts.first_comment} onChange={setOpt("first_comment")} />
+                <p className="hint">Added on Upload-Post platforms.</p>
+              </div>
             )}
-          </div>
 
-          <button type="submit" className="btn-primary w-full" disabled={submitting || problems.length > 0}>
-            {submitting ? "Sending…" : scheduleOn ? "Schedule post" : "Publish now"}
-          </button>
-          {submitError && <p className="text-sm text-red-600">{submitError}</p>}
-        </section>
+            <div className="border-t border-border pt-4">
+              {problems.length > 0 ? (
+                <>
+                  <p className="text-xs font-medium text-text-3">Before you can publish</p>
+                  <ul className="mt-2 space-y-1.5">
+                    {problems.map((p) => (
+                      <li key={p} className="flex gap-2 text-[13px] text-text-2">
+                        <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
+                        {p}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="flex items-center gap-2 text-[13px] font-medium text-success">
+                  <CheckCircle2 className="h-4 w-4" aria-hidden />
+                  Ready to {scheduleOn ? "schedule" : "publish"}
+                </p>
+              )}
+            </div>
+
+            <button type="submit" className="btn-primary w-full" disabled={submitting || problems.length > 0}>
+              {submitting ? <Loader2 className="animate-spin" /> : scheduleOn ? <CalendarClock /> : <Send />}
+              {submitting ? "Sending…" : scheduleOn ? "Schedule post" : "Publish now"}
+            </button>
+            {submitError && <Alert tone="danger">{submitError}</Alert>}
+          </div>
+        </Card>
 
         {post && (
-          <section className="card space-y-3 text-sm">
-            <div className="flex items-center justify-between">
-              <strong>{post.scheduledAt ? `Scheduled for ${new Date(post.scheduledAt).toLocaleString()}` : "Publishing"}</strong>
-              <button type="button" className="text-xs text-accent" onClick={reset}>New post</button>
+          <Card className="fade-in">
+            <CardHeader
+              title={post.scheduledAt ? "Scheduled" : "Publishing status"}
+              description={post.scheduledAt ? new Date(post.scheduledAt).toLocaleString() : "Updates every few seconds"}
+              actions={
+                <button type="button" className="btn-ghost btn-sm" onClick={reset}>
+                  <Plus />
+                  New post
+                </button>
+              }
+            />
+            <div className="space-y-3 p-5" aria-live="polite">
+              {skipped.length > 0 && (
+                <p className="text-xs text-text-3">Skipped: {skipped.map((s) => `${platformInfo(s.platform).label} (${s.reason})`).join(", ")}</p>
+              )}
+              <TargetList post={post} />
+              {post.targets.some((t) => t.via === "direct" && t.status === "failed") && (
+                <button type="button" className="btn-secondary w-full" onClick={retry}>
+                  <RotateCcw />
+                  Retry failed
+                </button>
+              )}
+              <Link href={`/history?post=${post.id}`} className="link inline-block text-[13px]">
+                View in post history
+              </Link>
             </div>
-            {skipped.length > 0 && (
-              <p className="text-xs text-muted">
-                Skipped: {skipped.map((s) => `${platformInfo(s.platform).label} (${s.reason})`).join(", ")}
-              </p>
-            )}
-            <TargetList post={post} />
-            {post.targets.some((t) => t.via === "direct" && t.status === "failed") && (
-              <button type="button" className="btn-ghost w-full" onClick={retry}>Retry failed</button>
-            )}
-          </section>
+          </Card>
         )}
       </aside>
     </form>
+  );
+}
+
+function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4 text-[13px] font-medium">
+      {label}
+      <span className="relative inline-flex shrink-0">
+        <input type="checkbox" role="switch" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span className="h-5 w-9 rounded-full bg-border-strong transition-colors duration-150 peer-checked:bg-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary" />
+        <span className="pointer-events-none absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-150 peer-checked:translate-x-4" />
+      </span>
+    </label>
   );
 }
 
@@ -540,24 +732,35 @@ function PlatformPanel({
 }) {
   const info = platformInfo(id);
   const text = override || caption;
-  const over = text.length > info.captionLimit;
+  const ratio = text.length / info.captionLimit;
+  const over = ratio > 1;
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {children}
       <div>
-        <div className="mb-1 flex items-center justify-between">
-          <span className="label mb-0">{info.label} caption</span>
-          <span className={`text-xs ${over ? "text-red-600" : "text-muted"}`}>
-            {text.length}/{info.captionLimit}
+        <div className="mb-1.5 flex items-baseline justify-between gap-3">
+          <label htmlFor={`caption-${id}`} className="label mb-0">
+            {info.label} caption
+          </label>
+          <span className={`text-xs tabular-nums ${over ? "font-medium text-danger" : "text-text-3"}`}>
+            {text.length.toLocaleString()} / {info.captionLimit.toLocaleString()}
           </span>
         </div>
         <textarea
-          className="input min-h-24 resize-y"
+          id={`caption-${id}`}
+          className="textarea min-h-24 resize-y"
           placeholder={caption || "Uses the main post text"}
           value={override}
           onChange={(e) => setOverride(e.target.value)}
+          aria-invalid={over || undefined}
         />
-        <p className="mt-1 text-xs text-muted">Leave empty to use the main post text.</p>
+        <div className="mt-2 h-1 overflow-hidden rounded-full bg-subtle ring-1 ring-border ring-inset" aria-hidden>
+          <div
+            className="h-full rounded-full transition-[width,background-color] duration-200"
+            style={{ width: `${Math.min(100, ratio * 100)}%`, background: over ? "var(--danger)" : ratio > 0.9 ? "var(--bronze)" : "var(--primary)" }}
+          />
+        </div>
+        <p className={over ? "field-error" : "hint"}>{over ? `${(text.length - info.captionLimit).toLocaleString()} characters over the ${info.label} limit.` : "Leave empty to use the main post text."}</p>
       </div>
     </div>
   );

@@ -1,6 +1,8 @@
 "use client";
 
+import { ExternalLink } from "lucide-react";
 import { platformInfo, type PlatformId } from "@/lib/platforms";
+import { PlatformDot, TargetBadge } from "./ui";
 
 export type TargetView = {
   platform: PlatformId;
@@ -9,6 +11,7 @@ export type TargetView = {
   status: "scheduled" | "pending" | "processing" | "success" | "failed" | "skipped";
   url?: string;
   error?: string;
+  updatedAt?: string;
 };
 
 export type PostView = {
@@ -18,40 +21,33 @@ export type PostView = {
   kind: string;
   caption: string;
   captions: Partial<Record<PlatformId, string>>;
-  media: { name: string; type: string }[];
+  media: { name: string; type: string; size?: number; url?: string }[];
   targets: TargetView[];
 };
 
-const STATUS_STYLE: Record<TargetView["status"], string> = {
-  scheduled: "text-muted",
-  pending: "text-muted",
-  processing: "text-amber-600",
-  success: "text-green-600",
-  failed: "text-red-600",
-  skipped: "text-muted",
-};
-
-export function TargetList({ post, compact = false }: { post: PostView; compact?: boolean }) {
+/** Per-platform delivery list (used in the composer's result panel). */
+export function TargetList({ post }: { post: PostView }) {
   return (
-    <ul className={compact ? "flex flex-wrap gap-x-4 gap-y-1" : "space-y-2"}>
+    <ul className="divide-y divide-border rounded-lg border border-border">
       {post.targets.map((t) => (
-        <li key={t.platform} className={compact ? "text-xs" : ""}>
-          <div className="flex items-center justify-between gap-2">
-            <span>
-              <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: platformInfo(t.platform).color }} />
-              {platformInfo(t.platform).label}
-              {!compact && t.accountName && <span className="text-xs text-muted"> · {t.accountName}</span>}
+        <li key={t.platform} className="px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-2 text-[13px]">
+              <PlatformDot id={t.platform} />
+              <span className="font-medium">{platformInfo(t.platform).label}</span>
+              {t.accountName && <span className="truncate text-xs text-text-3">{t.accountName}</span>}
             </span>
-            <span className={`text-xs ${STATUS_STYLE[t.status]}`}>
-              {t.status === "success" && t.url ? (
-                <a href={t.url} target="_blank" rel="noreferrer" className="text-accent">View post</a>
-              ) : (
-                t.status
+            <span className="flex shrink-0 items-center gap-2">
+              {t.status === "success" && t.url && (
+                <a href={t.url} target="_blank" rel="noreferrer" className="link inline-flex items-center gap-1 text-xs">
+                  View
+                  <ExternalLink className="h-3 w-3" aria-hidden />
+                </a>
               )}
+              <TargetBadge status={t.status} />
             </span>
           </div>
-          {!compact && t.status === "failed" && t.error && <p className="mt-0.5 text-xs text-red-600">{t.error}</p>}
-          {compact && t.status === "failed" && t.error && <span className="sr-only">{t.error}</span>}
+          {t.status === "failed" && t.error && <p className="mt-1.5 text-xs text-danger">{t.error}</p>}
         </li>
       ))}
     </ul>

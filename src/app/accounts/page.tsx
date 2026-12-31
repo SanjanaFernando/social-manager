@@ -1,18 +1,21 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { DirectConnections } from "@/components/direct-connections";
+import { PageHeader, Skeleton } from "@/components/ui";
 import { UploadPostProfiles } from "@/components/upload-post-profiles";
+
+export const metadata: Metadata = { title: "Accounts" };
 
 export default function AccountsPage() {
   return (
-    <div className="space-y-10">
-      <div>
-        <h1 className="text-2xl font-semibold">Accounts</h1>
-        <p className="text-sm text-muted">Connect where your posts go.</p>
+    <>
+      <PageHeader title="Accounts" description="Manage where your posts are published: direct connections and Upload-Post profiles." />
+      <div className="space-y-6">
+        <Suspense fallback={<Skeleton className="h-48 w-full rounded-xl" />}>
+          <DirectConnections />
+        </Suspense>
+        <UploadPostProfiles />
       </div>
-      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
-        <DirectConnections />
-      </Suspense>
-      <UploadPostProfiles />
-    </div>
+    </>
   );
 }
